@@ -1,10 +1,28 @@
 # src/qmap/ProblemRunner.py
-import datetime, time, os, pandas as pd
-from typing import Optional, Tuple, NamedTuple, Any
+import datetime, time, os
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Optional, Tuple, NamedTuple, Any
 from .problems.ProblemBase import ProblemBase
 
-# Global Qiskit import only 
-from qiskit.providers.backend import BackendV2
+if TYPE_CHECKING:
+    from qiskit.providers.backend import BackendV2
+
+
+@dataclass(frozen=True)
+class CudaqBackendConfig:
+    """Configuration metadata for a CUDA-Q simulated or hardware backend."""
+    target: str
+    option: Optional[str] = None
+    gpu_mode: Optional[str] = None
+    precision: Optional[str] = None
+    num_gpus: int = 0
+    num_qpus: int = 1
+    max_qubits: int = 30
+    extra_options: dict = field(default_factory=dict)
+
+    @property
+    def num_qubits(self) -> int:
+        return self.max_qubits
 
 # # Vendor Modules
 # from iqm.iqm_client import IQMClient
@@ -57,6 +75,8 @@ class ProblemRunner():
         """
         Runs the batch of problems and appends results to CSV immediately.
         """
+        import pandas as pd
+
         # HPC-friendly pathing: project_root/results/
         BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         DIR = os.path.join(BASE_DIR, "results")
@@ -146,6 +166,7 @@ class ProblemRunner():
 
     def setUpSampler(self, backend) -> Any:
         """Helper to initialize Sampler based on backend type."""
+        from qiskit.providers.backend import BackendV2
 
         if isinstance(backend, BackendV2):
             from qiskit_ibm_runtime import SamplerV2
@@ -159,53 +180,53 @@ class ProblemRunner():
         else:
             raise TypeError(f"Expected BackendV2, got {type(backend).__name__}")
         
-    def setUpIQM(self, backendName) -> Tuple[BackendV2, Any, str, str]:
+    def setUpIQM(self, backendName) -> Tuple["BackendV2", Any, str, str]:
         """Sets up IQM backend."""
         from iqm.iqm_client import IQMClient
-        from iqm.qiskit_iqm import IQMBackend        
+        from iqm.qiskit_iqm import IQMProvider        
         from qiskit_ibm_runtime import SamplerV2 as Sampler
 
         try:
-            client = IQMClient("https://resonance.meetiqm.com/", quantum_computer=backendName)
-            backend = IQMBackend(client, use_metrics=True)
+            provider = IQMProvider("https://resonance.iqm.tech/", quantum_computer=backendName)
+            backend = provider.get_backend()
             sampler = Sampler(mode=backend)
             return backend, sampler, backendName, "IQM"
         except Exception as e:
             raise RuntimeError(f"IQM Setup Error: {e}")
 
     def setUpIQMOnPrem(self, backendName):
-    """
-    Sets up ORNL on-prem IQM system.
-    """
-    from iqm.qiskit_iqm import IQMProvider
-    from qiskit_ibm_runtime import SamplerV2 as Sampler
-
-    try:
-        token = os.environ["IQM_ONPREM_TOKEN"]
-
-        # The IQM client refuses to mix explicit token= auth with IQM_TOKEN
-        # from the environment, so temporarily remove the Resonance token.
-        old_iqm_token = os.environ.pop("IQM_TOKEN", None)
+        """
+        Sets up ORNL on-prem IQM system.
+        """
+        from iqm.qiskit_iqm import IQMProvider
+        from qiskit_ibm_runtime import SamplerV2 as Sampler
 
         try:
-            provider = IQMProvider(
-                "https://qccsw.ccs.ornl.gov/default",
-                token=token
-            )
+            token = os.environ["IQM_ONPREM_TOKEN"]
 
-            backend = provider.get_backend()
-            sampler = Sampler(mode=backend)
+            # The IQM client refuses to mix explicit token= auth with IQM_TOKEN
+            # from the environment, so temporarily remove the Resonance token.
+            old_iqm_token = os.environ.pop("IQM_TOKEN", None)
 
-            return backend, sampler, backendName, "IQM_ONPREM"
+            try:
+                provider = IQMProvider(
+                    "https://qccsw.ccs.ornl.gov/default",
+                    token=token
+                )
 
-        finally:
-            if old_iqm_token is not None:
-                os.environ["IQM_TOKEN"] = old_iqm_token
+                backend = provider.get_backend()
+                sampler = Sampler(mode=backend)
 
-    except Exception as e:
-        raise RuntimeError(f"IQM On-Prem Setup Error: {e}")
+                return backend, sampler, backendName, "IQM_ONPREM"
 
-    def setUpIBM(self, backendName) -> Tuple[BackendV2, Any, str, str]:
+            finally:
+                if old_iqm_token is not None:
+                    os.environ["IQM_TOKEN"] = old_iqm_token
+
+        except Exception as e:
+            raise RuntimeError(f"IQM On-Prem Setup Error: {e}")
+
+    def setUpIBM(self, backendName) -> Tuple["BackendV2", Any, str, str]:
         """Sets up IBM (handles local Aer and Cloud backends)."""
         from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2 as Sampler
 
@@ -235,7 +256,7 @@ class ProblemRunner():
         except Exception as e:
             raise ValueError(f"Quantinuum Setup Error: {e}")
 
-    def setUpIonQ(self, backendName) -> Tuple[BackendV2, Any, str, str]:
+    def setUpIonQ(self, backendName) -> Tuple["BackendV2", Any, str, str]:
         """Sets up IonQ (Handles qpu. prefix for hardware, otherwise noisy/ideal sim)."""
         import qiskit_ionq
         from qiskit_ibm_runtime import SamplerV2
@@ -265,3 +286,116 @@ class ProblemRunner():
             return backend, SamplerV2(mode=backend), backendName, "IonQ"
         except Exception as e:
             raise RuntimeError(f"IonQ Setup Error: {e}")
+
+    def setUpCUDAQ(
+        self,
+        backendName: str = "qpp-cpu",
+        gpu_mode: Optional[str] = None,
+        precision: Optional[str] = None,
+        max_qubits: Optional[int] = None,
+        cudaq_options: Optional[dict] = None,
+    ) -> Tuple[CudaqBackendConfig, None, str, str]:
+        """Sets up CUDA-Q for CPU, single-GPU, or multi-GPU simulated qubit execution."""
+        try:
+            import cudaq
+        except ImportError as e:
+            raise RuntimeError(
+                "CUDA-Q is not installed in the active environment. "
+                "Activate the qmap_cudaq environment or install cudaq."
+            ) from e
+
+        raw_name = (backendName or "qpp-cpu").strip()
+        lower_name = raw_name.lower()
+        normalized_gpu_mode = gpu_mode.lower().strip() if gpu_mode else None
+        normalized_precision = precision.lower().strip() if precision else None
+
+        if normalized_gpu_mode in ("multi", "multi-gpu"):
+            normalized_gpu_mode = "mgpu"
+        elif normalized_gpu_mode == "single-gpu":
+            normalized_gpu_mode = "single"
+
+        if normalized_gpu_mode not in (None, "single", "mgpu", "mqpu"):
+            raise ValueError(
+                f"Unsupported gpu_mode '{gpu_mode}'. Expected one of: single, mgpu, mqpu."
+            )
+        if normalized_precision not in (None, "fp32", "fp64"):
+            raise ValueError(
+                f"Unsupported precision '{precision}'. Expected one of: fp32, fp64."
+            )
+
+        if lower_name in ("cpu", "qpp-cpu"):
+            resolved_target = "qpp-cpu"
+            default_max_q = 30
+        elif lower_name in ("gpu", "single-gpu", "nvidia"):
+            resolved_target = "nvidia"
+            if normalized_gpu_mode is None:
+                normalized_gpu_mode = "single"
+            default_max_q = 38 if normalized_gpu_mode == "mgpu" else 32
+        elif lower_name in ("multi-gpu", "mgpu", "nvidia-mgpu"):
+            if normalized_gpu_mode is None:
+                normalized_gpu_mode = "mgpu"
+            if lower_name == "nvidia-mgpu" and cudaq.has_target("nvidia-mgpu"):
+                resolved_target = "nvidia-mgpu"
+            else:
+                resolved_target = "nvidia"
+            default_max_q = 38
+        elif lower_name in ("mqpu", "nvidia-mqpu"):
+            if normalized_gpu_mode is None:
+                normalized_gpu_mode = "mqpu"
+            if lower_name == "nvidia-mqpu" and cudaq.has_target("nvidia-mqpu"):
+                resolved_target = "nvidia-mqpu"
+            else:
+                resolved_target = "nvidia"
+            default_max_q = 32
+        elif lower_name in ("tensornet", "tensornet-mps"):
+            resolved_target = lower_name
+            default_max_q = 50
+        elif lower_name == "density-matrix-cpu":
+            resolved_target = lower_name
+            default_max_q = 16
+        else:
+            resolved_target = raw_name
+            default_max_q = 30
+
+        if not cudaq.has_target(resolved_target):
+            available = sorted(t.name for t in cudaq.get_targets())
+            raise RuntimeError(
+                f"CUDA-Q target '{resolved_target}' (requested via '{backendName}') is not "
+                f"available in this environment/hardware. Available targets: {available}"
+            )
+
+        option_parts = []
+        if resolved_target == "nvidia" and normalized_gpu_mode in ("mgpu", "mqpu"):
+            option_parts.append(normalized_gpu_mode)
+        if normalized_precision in ("fp32", "fp64"):
+            option_parts.append(normalized_precision)
+
+        option_str = ",".join(option_parts) if option_parts else None
+        extra = dict(cudaq_options or {})
+        target_kwargs = dict(extra)
+        if option_str and "option" not in target_kwargs:
+            target_kwargs["option"] = option_str
+
+        cudaq.set_target(resolved_target, **target_kwargs)
+
+        target_obj = cudaq.get_target()
+        num_gpus = cudaq.num_available_gpus() if hasattr(cudaq, "num_available_gpus") else 0
+        num_qpus = target_obj.num_qpus() if hasattr(target_obj, "num_qpus") else 1
+        resolved_max_q = int(max_qubits) if max_qubits is not None else default_max_q
+
+        backend_cfg = CudaqBackendConfig(
+            target=resolved_target,
+            option=target_kwargs.get("option"),
+            gpu_mode=normalized_gpu_mode,
+            precision=normalized_precision,
+            num_gpus=num_gpus,
+            num_qpus=num_qpus,
+            max_qubits=resolved_max_q,
+            extra_options=extra,
+        )
+
+        display_name = raw_name
+        if backend_cfg.option and backend_cfg.option not in raw_name:
+            display_name = f"{raw_name}_{backend_cfg.option.replace(',', '_')}"
+
+        return backend_cfg, None, display_name, "CUDAQ"

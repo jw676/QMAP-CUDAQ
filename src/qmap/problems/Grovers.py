@@ -1,7 +1,5 @@
 # src/qmap/problems/Grovers.py
 from .ProblemBase import ProblemBase
-from qiskit import QuantumCircuit
-from qiskit.circuit.library import GroverOperator
 import math
 import random
 
@@ -33,6 +31,9 @@ class Grovers(ProblemBase):
         Notes:
             This method overrides the abstract `makeCirc` method in `ProblemBase`.
         """
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import GroverOperator
+
         #optimal iterations
         # I've maxed it at 10 since it seems to be timing out after that
         # iterations = math.floor((math.pi / 4) * math.sqrt(2**qubits / num_sol)))
@@ -74,4 +75,19 @@ class Grovers(ProblemBase):
 
         qc.measure(range(qubits), range(qubits))
         return qc, "Iterations: " + str(iterations) + ", Target string: " + str(targetBitstring)
+
+    def makeCudaqKernel(self, qubits):
+        """Create a CUDA-Q Grover's algorithm kernel."""
+        if qubits < 1:
+            raise ValueError(f"Grovers requires at least 1 qubit, got {qubits}")
+        from .cudaq_kernels import grover_kernel
+
+        iterations = 1
+        targetBitstring = ''.join(random.choice('01') for _ in range(qubits))
+        target_bits = [int(b) for b in targetBitstring]
+        return (
+            grover_kernel,
+            (qubits, target_bits, iterations),
+            "Iterations: " + str(iterations) + ", Target string: " + str(targetBitstring),
+        )
         

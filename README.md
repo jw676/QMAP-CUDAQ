@@ -62,6 +62,7 @@ This script will parse the YAML files in the `envs/` directory, build the enviro
 * `qmap_iqm`
 * `qmap_ionq`
 * `qmap_quantinuum`
+* `qmap_cudaq`
 
 #### Useful Script Commands:
 
@@ -131,6 +132,21 @@ For full batch benchmarking, configure `config.yml` and run the main entry point
 ```bash
 conda activate qmap_<vendor>
 python -m src.qmap.main
+```
+
+### CUDA-Q Single-GPU & Multi-GPU Simulation
+QMAP supports running `RNG`, `BV`, `QFT`, `QPE`, and `Grovers` via CUDA-Q simulated qubits without requiring Qiskit in the CUDA-Q environment. Configure `config.yml` with `host: cudaq`:
+
+```yaml
+host: cudaq
+# Single-GPU: "nvidia" (or "single-gpu")
+# Multi-GPU statevector: "nvidia-mgpu" (or "multi-gpu", or backend: "nvidia" with gpu_mode: "mgpu")
+# Multi-QPU (1 QPU per GPU): "nvidia-mqpu" (or backend: "nvidia" with gpu_mode: "mqpu")
+# Tensor network / CPU: "tensornet", "tensornet-mps", "qpp-cpu"
+backend: nvidia
+gpu_mode: single      # optional: single | mgpu | mqpu
+precision: fp64       # optional: fp32 | fp64
+max_qubits: 32        # optional simulator capacity cap
 ```
 
 ## Data Format

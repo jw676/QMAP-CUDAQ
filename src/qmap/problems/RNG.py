@@ -1,6 +1,5 @@
 # src/qmap/problems/RNG.py
 from .ProblemBase import ProblemBase
-from qiskit import QuantumCircuit
 
 class RNG(ProblemBase):
     '''A quantum random number generator. Child of abstract class ProblemBase.'''
@@ -30,6 +29,8 @@ class RNG(ProblemBase):
         Notes:
             This method overrides the abstract `makeCirc` method in `ProblemBase`.
         """
+        from qiskit import QuantumCircuit
+
         rng = QuantumCircuit(qubits, qubits)
         for l in range(qubits):
             rng.h(l)
@@ -37,4 +38,12 @@ class RNG(ProblemBase):
             rng.measure(l,l)
         
         return rng, "Qubit Count: " + str(qubits)
+
+    def makeCudaqKernel(self, qubits):
+        """Create a CUDA-Q Random Number Generation kernel."""
+        if qubits < 1:
+            raise ValueError(f"RNG requires at least 1 qubit, got {qubits}")
+        from .cudaq_kernels import rng_kernel
+
+        return rng_kernel, (qubits,), "Qubit Count: " + str(qubits)
         

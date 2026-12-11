@@ -1,16 +1,11 @@
 # src/qmap/problems/ProblemBase.py
 import time, os, datetime
-from typing import Tuple
+from typing import TYPE_CHECKING, Any, Tuple
 from abc import ABC, abstractmethod
 
-# import qnexus as qnx
-# from pytket.extensions.qiskit import qiskit_to_tk
-
-# Global Qiskit imports (safe for all environments)
-from qiskit import transpile
-from qiskit import QuantumCircuit
-from qiskit.transpiler import CouplingMap
-from qiskit.providers.backend import BackendV2
+if TYPE_CHECKING:
+    from qiskit import QuantumCircuit
+    from qiskit.providers.backend import BackendV2
 
 class ProblemBase(ABC):
     """Abstract base class for QMAP Problems."""
@@ -21,8 +16,12 @@ class ProblemBase(ABC):
         self.desc = desc
 
     @abstractmethod
-    def makeCirc(self, qubits) -> Tuple[QuantumCircuit, str]:
+    def makeCirc(self, qubits) -> Tuple["QuantumCircuit", str]:
         pass
+
+    def makeCudaqKernel(self, qubits) -> Tuple[Any, tuple, str]:
+        """Builds a CUDA-Q kernel, its runtime arguments, and problem metadata."""
+        raise NotImplementedError(f"{self.name} does not implement a CUDA-Q kernel.")
 
     def run(self, qubits, shots, backend, sampler, backendType):
         """
@@ -42,15 +41,44 @@ class ProblemBase(ABC):
             - timestr (str): Execution time string.
             - qTime (str): IBM's `job.usage_estimation` (str), or `'N/A'` if unavailable
         """
-        circ, data = self.makeCirc(qubits)
         calib_data = "N/A"
         timeStart = time.time_ns()
-        
+
         # Initialize return variables
         job_id = "N/A"
         created_time = "N/A"
         end_time = "N/A"
         qTime = "N/A"
+
+        if backendType == "CUDAQ":
+            import cudaq
+
+            kernel, kernel_args, data = self.makeCudaqKernel(qubits)
+            created_time = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            q_exec_start = time.time_ns()
+            sample_result = cudaq.sample(kernel, *kernel_args, shots_count=shots)
+            q_exec_end = time.time_ns()
+            end_time = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+            bin_counts = {str(k): int(v) for k, v in sample_result.items()}
+            qTime = f"{(q_exec_end - q_exec_start) / 1_000_000.0:.3f}"
+            job_id = f"cudaq-{getattr(backend, 'target', 'sim')}-{timeStart}"
+            calib_data = {
+                "target": getattr(backend, "target", "unknown"),
+                "option": getattr(backend, "option", None),
+                "gpu_mode": getattr(backend, "gpu_mode", None),
+                "precision": getattr(backend, "precision", None),
+                "num_gpus": getattr(backend, "num_gpus", 0),
+                "num_qpus": getattr(backend, "num_qpus", 1),
+            }
+
+            time_RT_ms = self._calculate_rt_time_ms(timeStart)
+            time_QPU_ms = qTime
+            return bin_counts, data, time_RT_ms, time_QPU_ms, created_time, end_time, job_id, calib_data
+
+        from qiskit import transpile
+
+        circ, data = self.makeCirc(qubits)
 
         if (backendType == "Quantinuum"):
             import qnexus as qnx

@@ -1,7 +1,5 @@
 # src/qmap/problems/QFT.py
 from .ProblemBase import ProblemBase
-from qiskit import QuantumCircuit
-from qiskit.circuit.library import QFT
 
 class QuantFT(ProblemBase):
     '''A quantum fourier transformation. Child of abstract class ProblemBase.'''
@@ -31,6 +29,9 @@ class QuantFT(ProblemBase):
         Notes:
             This method overrides the abstract `makeCirc` method in `ProblemBase`.
         """
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import QFT
+
         qc = QuantumCircuit(qubits, qubits)
 
         # Apply QFT
@@ -41,4 +42,12 @@ class QuantFT(ProblemBase):
         qc.measure(range(qubits), range(qubits))
 
         return qc, "Qubit Count: " + str(qubits)
+
+    def makeCudaqKernel(self, qubits):
+        """Create a CUDA-Q Quantum Fourier Transform kernel."""
+        if qubits < 1:
+            raise ValueError(f"QFT requires at least 1 qubit, got {qubits}")
+        from .cudaq_kernels import qft_kernel
+
+        return qft_kernel, (qubits,), "Qubit Count: " + str(qubits)
         

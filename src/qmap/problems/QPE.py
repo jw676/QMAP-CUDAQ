@@ -1,7 +1,5 @@
 # src/qmap/problems/QPE.py
 from .ProblemBase import ProblemBase
-from qiskit import QuantumCircuit
-from qiskit.circuit.library import QFT
 import random
 from math import pi
 
@@ -21,6 +19,9 @@ class QPE(ProblemBase):
         super().__init__(name, desc)
     
     def makeCirc(self, qubits):
+
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import QFT
 
         #since we need an additional qubit below.
         qubits = qubits - 1
@@ -61,4 +62,13 @@ class QPE(ProblemBase):
         qc.measure(range(qubits), range(qubits))
 
         return qc, "Phase to estimate: " + str(theta)
+
+    def makeCudaqKernel(self, qubits):
+        """Create a CUDA-Q Quantum Phase Estimation kernel."""
+        if qubits < 2:
+            raise ValueError(f"QPE requires at least 2 qubits (estimation + aux), got {qubits}")
+        from .cudaq_kernels import qpe_kernel
+
+        theta = random.uniform(0, 2 * pi)
+        return qpe_kernel, (qubits, theta), "Phase to estimate: " + str(theta)
         

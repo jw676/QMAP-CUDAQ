@@ -1,6 +1,5 @@
 # src/qmap/problems/BV.py
 from .ProblemBase import ProblemBase
-from qiskit import QuantumCircuit
 from random import randint
 
 class BV(ProblemBase):
@@ -31,6 +30,8 @@ class BV(ProblemBase):
         Notes:
             This method overrides the abstract `makeCirc` method in `ProblemBase`.
         """
+        from qiskit import QuantumCircuit
+
         cbits = qubits - 1
 
         # Create secret string
@@ -64,4 +65,15 @@ class BV(ProblemBase):
         qc.measure(range(cbits), range(cbits))
 
         return qc, "Secret number: " + str(sNum)
+
+    def makeCudaqKernel(self, qubits):
+        """Create a CUDA-Q Bernstein-Vazirani kernel with the specified number of qubits."""
+        if qubits < 2:
+            raise ValueError(f"BV requires at least 2 qubits (data + ancilla), got {qubits}")
+        from .cudaq_kernels import bv_kernel
+
+        cbits = qubits - 1
+        sNum = bin(randint(0, 2**cbits - 1))[2:].zfill(cbits)
+        secret_bits = [int(b) for b in sNum]
+        return bv_kernel, (qubits, secret_bits), "Secret number: " + str(sNum)
         

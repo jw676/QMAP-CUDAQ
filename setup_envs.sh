@@ -19,7 +19,7 @@ show_help() {
     echo "  --force         Force rebuild of environments (removes existing ones)"
     echo ""
     echo -e "${YELLOW}Arguments:${NC}"
-    echo "  VENDOR          Target a specific environment (ibm, iqm, ionq, quantinuum)."
+    echo "  VENDOR          Target a specific environment (ibm, iqm, ionq, quantinuum, cudaq)."
     echo "                  If omitted with --force, rebuilds ALL environments."
     echo ""
     echo -e "${YELLOW}Examples:${NC}"
@@ -35,6 +35,7 @@ VENDORS=(
     "iqm:envs/iqm.yml"
     "ionq:envs/ionq.yml"
     "quantinuum:envs/quantinuum.yml"
+    "cudaq:envs/cudaq.yml"
 )
 
 SUCCESSFUL_BUILDS=""

@@ -67,5 +67,13 @@ elif "quantinuum" in host:
 elif "ionq" in host:
     PR.runProblemSet(*PR.setUpIonQ(BACKEND))
 
+elif "cudaq" in host or "cuda-q" in host:
+    cudaq_cfg = {
+        k: config[k]
+        for k in ('gpu_mode', 'precision', 'max_qubits', 'cudaq_options')
+        if k in config
+    }
+    PR.runProblemSet(*PR.setUpCUDAQ(BACKEND, **cudaq_cfg))
+
 else:
     print(f"Unknown host configuration: {HOST}")

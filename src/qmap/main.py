@@ -29,8 +29,10 @@ def main():
     # Find the directory where main.py actually lives
     internal_dir = os.path.dirname(os.path.abspath(__file__))
     
-    # Path to config.yml (same folder as main.py)
+    # Path to config.yml (same folder as main.py, with fallback to project root)
     config_path = os.path.join(internal_dir, "config.yml")
+    if not os.path.exists(config_path):
+        config_path = os.path.abspath(os.path.join(internal_dir, "..", "..", "config.yml"))
     config = load_config(config_path)
     
     # BASE_DIR is two levels up from main.py: src/qmap/ -> ria_QMAP/
@@ -58,6 +60,13 @@ def main():
         backend, sampler, name, b_type = runner.setUpIonQ(backend_name)
     elif host == 'iqm_onprem':
         backend, sampler, name, b_type = runner.setUpIQMOnPrem(backend_name)
+    elif host in ('cudaq', 'cuda-q'):
+        cudaq_cfg = {
+            k: config[k]
+            for k in ('gpu_mode', 'precision', 'max_qubits', 'cudaq_options')
+            if k in config
+        }
+        backend, sampler, name, b_type = runner.setUpCUDAQ(backend_name, **cudaq_cfg)
     else:
         raise ValueError(f"Unknown host: {host}")
 
